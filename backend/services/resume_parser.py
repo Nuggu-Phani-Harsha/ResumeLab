@@ -208,3 +208,44 @@ def extract_text(file_data:bytes, file_type:str)->str:
         raise FileValidationError(
             f'invalid file type: {file_type}. supported types are: pdf, docx and doc'
         )
+
+def parse_resume_file(file_data: bytes, filename:str)->Tuple[str, dict]:
+    log_info(f'parsing file :{filename}', context='parse_Resume_file')
+
+    try:
+        is_valid, error_msg, file_type=validate_file(file_data, filename)
+        if not is_valid:
+            log_warning(f'valiudation failed for file {filename}', context='parse_resume_file')
+            raise FileValidationError(error_msg)
+    
+    except FileValidationError as e:
+        raise 
+
+    except Exception as e:
+        log_error(e, context='parse_resume_file_validation')
+        raise FileValidationError(
+            'Could not validate the uploaded file. Please ensure it is a valid PDF or DOCX.'
+        ) from e
+
+    try:
+        text = extract_text(file_data, file_type)
+        log_info(f'Extracted {len(text)} chars from {filename}', context='parse_resume_file')
+
+    except FileParsingError:
+        raise   # Re-raise unchanged
+
+    except Exception as e:
+        log_error(e, context='parse_resume_file_extraction')
+        raise FileParsingError(
+            'An unexpected error occurred while processing the file. '
+            'Please try again or contact support if the problem persists.'
+        ) from e
+
+    metadata = {
+        'filename':        filename,
+        'file_type':       file_type,
+        'file_size_bytes': len(file_data),
+        'text_length':     len(text),
+        'success':         True,
+    }
+    return text, metadata
