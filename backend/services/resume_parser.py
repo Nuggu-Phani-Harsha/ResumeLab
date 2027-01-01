@@ -143,3 +143,68 @@ def extract_text_from_pdf(file_data: bytes) -> str:
             'The PDF may be corrupted, password-protected, or contain only scanned images. '
             'Please ensure it contains selectable text.'
         ) from e
+
+def extract_text_from_docx(file_data: bytes) -> str:
+    try:
+        doc = Document(io.BytesIO(file_data))
+        text_parts = []
+
+        for paragraph in doc.paragraphs:
+            if paragraph.text.strip():
+                text_parts.append(paragraph.text)
+
+        for table in doc.tables:
+            for row in table.rows:
+                for cell in row.cells:
+                    if cell.text.strip():
+                        text_parts.append(cell.text)
+
+        text = '\n'.join(text_parts)
+
+        if not text.strip():
+            raise FileParsingError(
+                'No text could be extracted from the document. '
+                'The document may be empty or corrupted.'
+            )
+        
+        try:
+            for rel in doc.part.rels.values():
+                if 'hyperlink' in rel.reltype.lower():
+                    url = rel._target
+                    if isinstance(url, str) and url.startswith('http'):
+                        text += '\n' + url
+        except Exception:
+            pass
+
+        log_info(f'Extracted {len(text)} chars from DOCX', context='resume_parser')
+        return text.strip()
+
+    except FileParsingError:
+        raise   # Re-raise unchanged — don't wrap in another FileParsingError
+
+    except Exception as e:
+        log_error(e, context='extract_text_from_docx')
+        raise FileParsingError(
+            'Failed to extract text from DOCX. '
+            'The document may be corrupted or in an unsupported format. '
+            'Please try re-saving or converting to PDF.'
+        ) from e
+
+def extract_text_from_doc(file_data: bytes) -> str:
+    raise FileParsingError(
+        'Legacy .doc format is no more supported. '
+        'Please convert your document to .docx or .pdf and try again. '
+        'You can convert using Microsoft Word, Google Docs, or online tools.'
+    )
+
+def extract_text(file_data:bytes, file_type:str)->str:
+    if file_type=='pdf':
+        return extract_text_from_pdf(file_data)
+    elif file_type=='docx':
+        return extract_text_from_docx(file_data)
+    elif file_type=='doc':
+        return extract_text_from_doc(file_data)
+    else:
+        raise FileValidationError(
+            f'invalid file type: {file_type}. supported types are: pdf, docx and doc'
+        )
